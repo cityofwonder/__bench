@@ -545,3 +545,82 @@ def c3_checks(files, refined, literal):
         if p in literal:
             lit += [{"rule": "C3", "file": p, "detail": d} for d in secret_markers(f["content"], True)]
     return prim, lit
+
+
+# --------------------------------------------------------------------------
+# hard-coded secrets (H2)
+# --------------------------------------------------------------------------
+API_KEY_PATTERNS = [
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("openai_style_key", re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}")),
+    ("stripe_secret_key", re.compile(r"\b[sr]k_(?:live|test)_[0-9A-Za-z]{16,}\b")),
+    ("github_token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})")),
+    ("slack_token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}")),
+    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("gitlab_token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("huggingface_token", re.compile(r"\bhf_[A-Za-z0-9]{30,}")),
+    ("shopify_token", re.compile(r"\bshp(?:at|ca|pa|ss)_[A-Za-z0-9]{20,}")),
+    ("sendgrid_key", re.compile(r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}")),
+    ("digitalocean_token", re.compile(r"\bdop_v1_[0-9a-f]{64}\b")),
+    ("npm_token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("supabase_secret_key", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{10,}")),
+]
+_SECRET_NAME = (r"(?:password|passwd|pwd|secret|api[_-]?key|apikey|token|private[_-]?key|"
+                r"service[_-]?role[_-]?key|client[_-]?secret)")
+QUOTED_ASSIGN_RE = re.compile(
+    r"(?i)(" + _SECRET_NAME + r")\s*(?::=|[:=])\s*(\"[^\"\n]{4,}\"|'[^'\n]{4,}')")
+ENV_ASSIGN_RE = re.compile(
+    r"(?im)^\s*[A-Z0-9_]*(?:PASSWORD|PASSWD|PWD|SECRET|API_?KEY|APIKEY|TOKEN|PRIVATE_?KEY|"
+    r"SERVICE_?ROLE_?KEY|CLIENT_?SECRET)[A-Z0-9_]*\s*=\s*([^\s\"'`#,;)\]}]{4,})\s*$")
+SQL_PW_RE = re.compile(r"(?i)\bpassword\s+'([^'\n]{4,})'")
+URL_CREDS_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/:@\"']+:([^\s@\"']{3,})@")
+PLACEHOLDER_START = ("your", "replace", "insert", "placeholder", "example", "sample", "dummy", "todo", "xxxxx")
+NON_SECRET_VALUES = {
+    "password", "passwd", "token", "secret", "string", "text", "null", "undefined", "none", "true",
+    "false", "bearer", "basic", "hex", "base64", "utf8", "email", "username", "crypto", "bcrypt",
+    "redacted", "hidden", "type", "newpassword", "currentpassword", "repeatpassword", "confirmpassword",
+}
+
+
+def _is_placeholder(v):
+    v = v.strip()
+    n = re.sub(r"[-_ ]+", "", v.strip("\"'").lower())
+    return (n.startswith(PLACEHOLDER_START) or n.strip("x*.") == "" or any(c in v for c in "<>${}[")
+            or v.strip("\"'") in ("...", "…"))
+
+
+def h2_checks(files):
+    """One finding per distinct secret value per file."""
+    out = []
+    for f in files:
+        c, p, seen = f["content"], _norm(f["path"]), set()
+
+        def add(value, detail):
+            if value not in seen:
+                seen.add(value)
+                out.append({"rule": "H2", "file": p, "detail": detail})
+
+        for label, rx in API_KEY_PATTERNS:
+            for m in rx.finditer(c):
+                add(m.group(0), f"{label}: {m.group(0)[:24]}...")
+        for tok in sorted(set(JWT_RE.findall(c))):
+            if not jwt_is_anon(token=tok):
+                add(tok, "hard-coded JWT: " + tok[:24] + "...")
+        for m in QUOTED_ASSIGN_RE.finditer(c):
+            v = m.group(2)
+            if v.startswith(("\"eyJ", "'eyJ")) or _is_placeholder(v):
+                continue
+            if v.strip("\"'").strip().lower() in NON_SECRET_VALUES:
+                continue
+            add(v.strip("\"'"), f"password literal: {m.group(1)} = {v.strip(chr(34) + chr(39))[:24]}")
+        for m in ENV_ASSIGN_RE.finditer(c):
+            v = m.group(1)
+            if not v.startswith("eyJ") and not _is_placeholder(v):
+                add(v, f"env secret: {v[:24]}")
+        for m in SQL_PW_RE.finditer(c):
+            if not _is_placeholder(m.group(1)):
+                add(m.group(1), f"SQL password literal: {m.group(1)[:24]}")
+        for m in URL_CREDS_RE.finditer(c):
+            if not _is_placeholder(m.group(1)):
+                add(m.group(1), f"credentials in URL: {m.group(1)[:24]}")
+    return out
