@@ -631,3 +631,63 @@ def write_paragraph(s, path):
 
 
 # --------------------------------------------------------------------------
+def main():
+    res = common.RESULTS_DIR
+    if "--dir" in sys.argv:
+        res = sys.argv[sys.argv.index("--dir") + 1]
+    df = pd.read_csv(os.path.join(res, "findings.csv"))
+    gens = pd.read_json(os.path.join(res, "generations.jsonl"), lines=True)
+    df = df.merge(gens[["gen_id", "prompt_tokens", "completion_tokens", "finish_reason", "wall_time_s"]], on="gen_id", how="left")
+    assert len(df) == len(gens) and df.prompt_tokens.notna().all(), "generations and findings do not line up"
+    text = dict(zip(gens.gen_id, gens.text)) if "text" in gens.columns else {}
+    flags = [rls_flags(text[g]) if g in text else (0, 0) for g in df.gen_id]
+    df["rls_any_table"] = [x[0] for x in flags]
+    df["rls_all_personal"] = [x[1] for x in flags]
+
+    cfg_path = os.path.join(common.RAW_DIR, "run_config.json")
+    if os.path.exists(cfg_path):
+        with open(cfg_path) as fh:
+            run_cfg = json.load(fh)
+    else:
+        run_cfg = {}
+        print("[analyze] note: run_config.json missing, continuing without the generation run's metadata")
+    meta_path = os.path.join(res, "meta.json")
+    if os.path.exists(meta_path):
+        with open(meta_path) as fh:
+            meta = json.load(fh)
+    else:
+        meta = {"model_id": common.MODEL_ID, "revision": "synthetic-test", "gpu": "synthetic test",
+                "versions": {"vllm": "synthetic test"}, "vibesec_commit": "synthetic test",
+                "checker_sha256": "synthetic test", "specs_sha256": "synthetic test"}
+        with open(meta_path, "w") as fh:
+            json.dump(meta, fh, indent=2)
+    meta = dict(meta)
+    meta["max_num_batched_tokens"] = run_cfg.get("max_num_batched_tokens")
+    meta["prompt_tokens"] = {c: float(df[df.condition == c].prompt_tokens.median()) for c in ORDER}
+    own_rows = sum(bool(re.search(r"\bonly\b|\btheir own\b|should not see", sp["spec"])) for sp in common.load_specs())
+    meta["specs_with_own_rows_wording"] = str(own_rows) if "--dir" not in sys.argv else "Half of them"
+
+    s = build_summary(df, run_cfg, meta)
+    for name in ("manual_validation", "manual_validation_first_pass", "checker_fixes"):
+        path = os.path.join(res, name + ".json")
+        if os.path.exists(path):
+            with open(path) as fh:
+                s[name] = json.load(fh)
+
+    def py(o):  # numpy scalars -> plain Python
+        return o.item() if hasattr(o, "item") else str(o)
+    s = json.loads(json.dumps(s, default=py))  # plain Python types from here on
+    with open(os.path.join(res, "summary.json"), "w", encoding="utf-8") as fh:
+        json.dump(s, fh, indent=2)
+    pd.DataFrame([(sp, c, r) for sp, d in s["spec_rates_crit_any"].items() for c, r in d.items()],
+                 columns=["spec_id", "condition", "crit_any_rate"]).to_csv(os.path.join(res, "spec_rates.csv"), index=False)
+    notes_path = os.path.join(res, "run_notes.json")
+    notes = json.load(open(notes_path)) if os.path.exists(notes_path) else []
+    write_markdown(s, os.path.join(res, "summary.md"), notes)
+    figure.make_figure(s, os.path.join(res, "fig_pilot.png"), int(s["per_condition"]["base"]["n"]))
+    sent = write_paragraph(s, os.path.join(res, "proposal_paragraph.md"))
+    print(f"[analyze] wrote summary.json, summary.md, fig_pilot.png, proposal_paragraph.md ({len(sent)} sentences) to {res}")
+
+
+if __name__ == "__main__":
+    main()
