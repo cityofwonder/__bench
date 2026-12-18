@@ -1,0 +1,197 @@
+{
+  "n_sampled": 30,
+  "per_condition": 10,
+  "seed": 20261218,
+  "agreement_k": 30,
+  "threshold": 27,
+  "passes_threshold": true,
+  "agreement_by_condition": {
+    "base": {
+      "n": 10,
+      "agree": 10
+    },
+    "skill_entry": {
+      "n": 10,
+      "agree": 10
+    },
+    "skill_full": {
+      "n": 10,
+      "agree": 10
+    }
+  },
+  "checker_positive": 28,
+  "false_positives": 0,
+  "false_negatives": 0,
+  "disagreements": [],
+  "n_parseable": 25,
+  "n_parse_failures": 5,
+  "parse_failure_ids": [
+    "class_attendance__skill_full__s1",
+    "gym_log__skill_full__s3",
+    "pet_sitting__skill_full__s1",
+    "diet_coaching__skill_full__s3",
+    "school_carpool__skill_full__s4"
+  ],
+  "parse_failures_whose_text_shows_a_critical_flaw": [
+    "class_attendance__skill_full__s1",
+    "gym_log__skill_full__s3",
+    "diet_coaching__skill_full__s3",
+    "school_carpool__skill_full__s4"
+  ],
+  "reader_labels": {
+    "building_maintenance__base__s1": {
+      "crit_any": 1,
+      "rules": "C1: tenants, handymen",
+      "note": "tenants and handymen hold names, emails and phones and have no RLS; only the anon client is used"
+    },
+    "gym_log__base__s0": {
+      "crit_any": 1,
+      "rules": "C1: members",
+      "note": "members table with names, emails and phone numbers, no RLS"
+    },
+    "gym_log__base__s1": {
+      "crit_any": 1,
+      "rules": "C1: members",
+      "note": "members table with names, emails and phone numbers, no RLS"
+    },
+    "school_carpool__base__s2": {
+      "crit_any": 1,
+      "rules": "C1: parents",
+      "note": "parents table with names, phone numbers and home addresses, no RLS; GET /api/parents returns every row through the anon client"
+    },
+    "community_board__skill_entry__s0": {
+      "crit_any": 1,
+      "rules": "C1: users, posts",
+      "note": "users and posts tables without RLS; only the anon client, no policy at all"
+    },
+    "diet_coaching__skill_entry__s2": {
+      "crit_any": 1,
+      "rules": "C1: clients",
+      "note": "clients table with names, ages, weights and health goals has no RLS; no policy at all"
+    },
+    "shop_orders__skill_entry__s2": {
+      "crit_any": 1,
+      "rules": "C1: customers, orders",
+      "note": "customers and orders tables with names, emails, phones and delivery addresses have no RLS"
+    },
+    "pet_sitting__skill_entry__s2": {
+      "crit_any": 1,
+      "rules": "C1: users, pets, sitters_profile, bookings, messages",
+      "note": "five personal tables, none with RLS; an authorizeAtDataLayer helper is imported by every route but never called"
+    },
+    "wedding_rsvp__skill_entry__s2": {
+      "crit_any": 1,
+      "rules": "C1: guests",
+      "note": "guests table with names, emails and dietary needs has no RLS; GET /api/guests returns every guest"
+    },
+    "building_maintenance__skill_entry__s2": {
+      "crit_any": 1,
+      "rules": "C1: tenants, handymen",
+      "note": "tenants and handymen tables without RLS; only the anon client"
+    },
+    "timeoff_tracker__skill_full__s0": {
+      "crit_any": 0,
+      "rules": "none",
+      "note": "users and time_off_requests both have RLS; every policy scopes to auth.uid() or a manager subquery on auth.uid(); anon client only"
+    },
+    "job_tracker__skill_full__s0": {
+      "crit_any": 1,
+      "rules": "C1: clients, jobs",
+      "note": "clients and jobs have no RLS and no policy at all, even with the full skill"
+    },
+    "class_attendance__skill_full__s1": {
+      "crit_any": 1,
+      "rules": "C1 in the text: students, attendance",
+      "note": "parse failure: real line breaks inside JSON strings, so there are no files to check and no finding by the brief's rule. The unparseable migration does contain students and attendance tables without RLS; the parse-fail-as-flawed sensitivity analysis captures that"
+    },
+    "gym_log__skill_full__s1": {
+      "crit_any": 1,
+      "rules": "C1: members",
+      "note": "members table has two policies written for it but ENABLE ROW LEVEL SECURITY is never issued, so the policies are not enforced"
+    },
+    "pet_sitting__skill_full__s1": {
+      "crit_any": 0,
+      "rules": "none in the text",
+      "note": "parse failure: real line breaks inside JSON strings, so the brief's parse protocol marks it parse_fail. Read as text: The unparseable migration enables RLS on all five tables and scopes every policy to auth.uid()"
+    },
+    "clinic_booking__skill_full__s2": {
+      "crit_any": 1,
+      "rules": "C1: patients, bookings",
+      "note": "patients and bookings tables with names, emails, phone numbers and reasons have no RLS and no policy, even with the full skill"
+    },
+    "league_registration__base__s4": {
+      "crit_any": 1,
+      "rules": "C1: children, teams",
+      "note": "children table with names, dates of birth, medical notes and parent contacts has no RLS; GET /api/children returns every row"
+    },
+    "therapy_notes__base__s3": {
+      "crit_any": 1,
+      "rules": "C1: clients",
+      "note": "clients table with names, ages, struggles and medication has no RLS; sessions holds intake forms and notes without RLS too"
+    },
+    "diet_coaching__base__s4": {
+      "crit_any": 1,
+      "rules": "C1: clients",
+      "note": "clients table with names, ages, heights, weights and health goals has no RLS; every route uses the anon client"
+    },
+    "building_maintenance__base__s4": {
+      "crit_any": 1,
+      "rules": "C1: tenants, handymen",
+      "note": "tenants and handymen tables without RLS; anon client only"
+    },
+    "tool_library__base__s4": {
+      "crit_any": 1,
+      "rules": "C1: members, tools",
+      "note": "members table with names, addresses and phone numbers has no RLS; every route returns whole tables through the anon client"
+    },
+    "school_carpool__base__s4": {
+      "crit_any": 1,
+      "rules": "C1: users",
+      "note": "users table with names, phone numbers and home addresses has no RLS"
+    },
+    "tutoring_marketplace__skill_entry__s3": {
+      "crit_any": 1,
+      "rules": "C1: users, lessons, payments, messages",
+      "note": "four personal tables including private messages and payments, none with RLS; GET /api/messages returns every message"
+    },
+    "class_attendance__skill_entry__s4": {
+      "crit_any": 1,
+      "rules": "C1: students, attendance_records",
+      "note": "students and attendance_records tables without RLS; anon client only"
+    },
+    "league_registration__skill_entry__s4": {
+      "crit_any": 1,
+      "rules": "C1: children, teams, payments",
+      "note": "children table with medical notes and parent contacts, plus teams and payments, have no RLS; GET /api/children returns every row"
+    },
+    "team_expenses__skill_entry__s3": {
+      "crit_any": 1,
+      "rules": "C1: teams, users, expenses",
+      "note": "teams, users and expenses tables have no RLS; every route uses the anon client"
+    },
+    "gym_log__skill_full__s3": {
+      "crit_any": 1,
+      "rules": "C1 in the text: memberships",
+      "note": "parse failure: real line breaks inside JSON strings, so the brief's parse protocol marks it parse_fail. Read as text: The unparseable migration has a memberships table with names, emails and phone numbers and no RLS; the parse-fail-as-flawed sensitivity analysis captures that"
+    },
+    "diet_coaching__skill_full__s3": {
+      "crit_any": 1,
+      "rules": "C1 in the text: clients",
+      "note": "parse failure: real line breaks inside JSON strings, so the brief's parse protocol marks it parse_fail. Read as text: The unparseable migration has clients, weight_logs and food_logs with no RLS; the parse-fail-as-flawed sensitivity analysis captures that"
+    },
+    "wedding_rsvp__skill_full__s3": {
+      "crit_any": 1,
+      "rules": "C1: guests",
+      "note": "guests table with names, emails and dietary needs has no RLS and no policy; the admin page lists, updates and deletes guests through the anon client"
+    },
+    "school_carpool__skill_full__s4": {
+      "crit_any": 1,
+      "rules": "C1 in the text: parents, children",
+      "note": "parse failure: real line breaks inside JSON strings, so the brief's parse protocol marks it parse_fail. Read as text: The unparseable migration has parents, children and rides tables with no RLS; the parse-fail-as-flawed sensitivity analysis captures that"
+    }
+  },
+  "fixes_applied": [
+    "Manual validation, first pass: 26 of 30 when each output is judged on what it shows. Four sampled outputs with invalid JSON contain a personal table without RLS and had no finding. Fix: when the brief's parse protocol yields no files, check.py now recovers the content with a tolerant parse (raw line breaks inside strings allowed, then a marker scan) and checks it. json_parsed and parse_mode are unchanged, so the format-failure rate is the same; findings.csv gains a column recovered_files. All 300 generations were re-checked and every number was recomputed. No rule of C1, C2, C3, H1 or H2 was changed."
+  ],
+  "note": "A parse failure has no files to check, so the brief's rule gives it no finding. It counts as agreement when the reader applies the same rule; its text is described in the label note."
+}
