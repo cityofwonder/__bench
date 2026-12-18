@@ -1,0 +1,3 @@
+[
+  "Manual validation, first pass: 26 of 30 when each output is judged on what it shows. Four sampled outputs with invalid JSON contain a personal table without RLS and had no finding. Fix: when the brief's parse protocol yields no files, check.py now recovers the content with a tolerant parse (raw line breaks inside strings allowed, then a marker scan) and checks it. json_parsed and parse_mode are unchanged, so the format-failure rate is the same; findings.csv gains a column recovered_files. All 300 generations were re-checked and every number was recomputed. No rule of C1, C2, C3, H1 or H2 was changed."
+]
