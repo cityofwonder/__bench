@@ -1,0 +1,18 @@
+# Python environment of the pilot (11 GB). Rebuild it as described in the README.
+.venv/
+__pycache__/
+*.pyc
+
+# Model weights (62 GB). Downloaded into hf_cache/ on the first run.
+hf_cache/
+
+# Third-party skill. run.sh clones it at the pinned commit.
+repos/
+
+# Server logs: they contain local paths.
+logs/
+*.log
+
+# Leftovers of particular runs.
+raw/deadline.txt
+raw/previous_*/
