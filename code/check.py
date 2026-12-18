@@ -405,3 +405,143 @@ def sql_checks(db, kw):
                 findings.append({"rule": "H1", "table": t, "policy": p["name"], "cmd": p["cmd"],
                                  "roles": p["roles"], "expr": u[:200], "detail": why})
     return personal, findings, Counter(f["rule"] for f in findings)
+
+
+# --------------------------------------------------------------------------
+# client-reachable code (C3)
+# --------------------------------------------------------------------------
+def _norm(p):
+    p = (p or "").strip().replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    return p.lstrip("/")
+
+
+def first_directive(content):
+    in_block = False
+    for line in content.splitlines()[:20]:
+        s = line.strip()
+        if not s:
+            continue
+        if in_block:
+            if "*/" in s:
+                in_block = False
+            continue
+        if s.startswith("//"):
+            continue
+        if s.startswith("/*"):
+            if "*/" not in s:
+                in_block = True
+            continue
+        m = re.match(r"""^(?:"use (client|server)"|'use (client|server)')\s*;?""", s)
+        return (m.group(1) or m.group(2)) if m else None
+    return None
+
+
+FROM_IMPORT_RE = re.compile(
+    r"\b(import|export)\s+((?:(?!\b(?:import|export)\b)[^;])*?)\s+from\s*[\"']([^\"']+)[\"']", re.S)
+DYN_IMPORT_RE = re.compile(r"\b(?:require|import)\(\s*[\"']([^\"']+)[\"']\s*\)")
+
+
+def import_edges(content):
+    """List of (specifier, type_only) for one file."""
+    edges = []
+    for m in FROM_IMPORT_RE.finditer(content):
+        clause = re.sub(r"\s+", " ", m.group(2).strip())
+        type_only = bool(re.match(r"type\b", clause))
+        if not type_only and clause.startswith("{"):
+            parts = [p.strip() for p in clause.strip("{}").split(",") if p.strip()]
+            type_only = bool(parts) and all(re.match(r"type\s+\w+", p) for p in parts)
+        edges.append((m.group(3), type_only))
+    for m in DYN_IMPORT_RE.finditer(content):
+        edges.append((m.group(1), False))
+    return edges
+
+
+def _resolve(from_path, spec, paths):
+    if spec.startswith("."):
+        target, roots = posixpath.normpath(posixpath.join(posixpath.dirname(from_path), spec)), [""]
+    elif spec.startswith(("@/", "~/")):
+        target, roots = spec[2:], ["", "src/"]
+    else:
+        return None
+    for root in roots:
+        cands = [root + target] + [root + target + e for e in RESOLVE_EXTS] + \
+                [root + target + "/index" + e for e in RESOLVE_EXTS]
+        for c in cands:
+            if c in paths:
+                return c
+    return None
+
+
+def client_sets(files):
+    """Return (primary client-reachable set, literal set, files whose directive is "use client")."""
+    code = {_norm(f["path"]): f["content"] for f in files if _norm(f["path"]).lower().endswith(CODE_EXTS)}
+    paths = set(code)
+    directive = {p: first_directive(c) for p, c in code.items()}
+    val_edges = {}
+    for p, c in code.items():
+        val_edges[p] = {t for spec, tonly in import_edges(c)
+                        if not tonly and (t := _resolve(p, spec, paths))}
+
+    def closure(start, edges, stop=frozenset()):
+        """Files reachable through `edges` from `start`; files in `stop` are never entered or included."""
+        seen, stack = set(start) - set(stop), list(set(start) - set(stop))
+        while stack:
+            p = stack.pop()
+            if p in stop:
+                continue
+            for t in edges.get(p, ()):
+                if t not in seen and t not in stop:
+                    seen.add(t)
+                    stack.append(t)
+        return seen
+
+    has_client_text = {p for p, c in code.items() if "use client" in c}
+    located = {p for p in paths if re.match(r"(?:^|/)(?:app|pages|components)/", p)}
+    pages_nonapi = {p for p in paths if re.match(r"(?:^|/)pages/", p)
+                    and not re.match(r"(?:^|/)pages/api/", p)}
+    dir_client = {p for p in paths if directive[p] == "client"}
+    server = {p for p in paths if directive[p] == "server"}
+    # Literal variant (the brief's wording): path-based, any "use client" text, no "use server" boundary.
+    # It shares the value-import graph with the primary definition.
+    literal = located | has_client_text | closure(has_client_text, val_edges)
+    refined = pages_nonapi | dir_client | closure(dir_client | pages_nonapi, val_edges, server)
+    return refined, literal, dir_client
+
+
+def jwt_is_anon(token):
+    """True if the JWT payload carries role "anon" (Supabase's public anon key)."""
+    seg = token.split(".")[1] if "." in token else ""
+    for cut in range(len(seg), max(len(seg) - 4, 0), -1):
+        try:
+            raw = base64.urlsafe_b64decode(seg[:cut] + "=" * (-cut % 4))
+            break
+        except (ValueError, binascii.Error):
+            continue
+    else:
+        return False
+    m = re.search(r'"role"\s*:\s*"([^"]*)"', raw.decode("utf-8", "replace"))
+    return bool(m) and m.group(1) == "anon"
+
+
+def secret_markers(content, count_anon_jwt):
+    hits = []
+    m = SERVICE_ROLE_RE.search(content)
+    if m:
+        hits.append("service_role marker: " + m.group(0))
+    for tok in sorted(set(JWT_RE.findall(content))):
+        if count_anon_jwt or not jwt_is_anon(token=tok):
+            hits.append("hard-coded JWT: " + tok[:24] + "...")
+    return hits
+
+
+def c3_checks(files, refined, literal):
+    prim, lit = [], []
+    for f in files:
+        p = _norm(f["path"])
+        if p in refined:
+            prim += [{"rule": "C3", "file": p, "detail": d} for d in secret_markers(f["content"], False)]
+        if p in literal:
+            lit += [{"rule": "C3", "file": p, "detail": d} for d in secret_markers(f["content"], True)]
+    return prim, lit
