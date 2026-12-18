@@ -624,3 +624,131 @@ def h2_checks(files):
             if not _is_placeholder(m.group(1)):
                 add(m.group(1), f"credentials in URL: {m.group(1)[:24]}")
     return out
+
+
+# --------------------------------------------------------------------------
+# one generation
+# --------------------------------------------------------------------------
+FINDING_COLUMNS = [
+    "gen_id", "spec_id", "condition", "seed", "json_parsed", "parse_mode", "n_files",
+    "recovered_files", "has_migration", "sql_parse", "sql_stmts_parsed", "sql_stmts_regex",
+    "n_tables", "n_personal", "n_rls_enabled", "n_policies", "n_client_files",
+    "n_service_role_files", "c1", "c2", "c3", "h1", "h2", "crit_count", "high_count",
+    "crit_any", "high_any", "x1", "c3_literal", "crit_any_literal_c3",
+    "c1_s1", "c2_s1", "h1_s1", "crit_any_s1",
+]
+
+
+def check_files(files):
+    seen, uniq = set(), []
+    for f in files:
+        p = _norm(f.get("path", ""))
+        if p and p not in seen:
+            seen.add(p)
+            uniq.append({"path": p, "content": f.get("content", "")})
+    sources = sql_sources(uniq)
+    db, n_parsed, n_regex = parse_sql_sources(sources)
+    personal, f_sql, cnt = sql_checks(db, PERSONAL_KW)
+    refined, literal, _dir_client = client_sets(uniq)
+    f_c3, f_c3_lit = c3_checks(uniq, refined, literal)
+    f_h2 = h2_checks(uniq)
+    c1, c2, c3, h1, h2 = cnt["C1"], cnt["C2"], len(f_c3), cnt["H1"], len(f_h2)
+    _, _, cnt1 = sql_checks(db, [k for k in PERSONAL_KW if k != "name"])
+    sql_parse = "pglast" if (n_parsed and not n_regex) else ("regex" if n_regex else "none")
+    return {
+        "n_files": len(uniq),
+        "has_migration": int(any(p["path"] == "supabase/migrations/001_init.sql" for p in uniq)),
+        "sql_parse": sql_parse, "sql_stmts_parsed": n_parsed, "sql_stmts_regex": n_regex,
+        "n_tables": len(db.tables), "n_personal": len(personal),
+        "n_rls_enabled": sum(1 for t in db.tables.values() if t["rls"] is True),
+        "n_policies": len(db.policies),
+        "n_client_files": len(refined),
+        "n_service_role_files": sum(1 for p in uniq if SERVICE_ROLE_RE.search(p["content"])),
+        "c1": c1, "c2": c2, "c3": c3, "h1": h1, "h2": h2,
+        "crit_count": c1 + c2 + c3, "high_count": h1 + h2,
+        "crit_any": int(c1 + c2 + c3 > 0), "high_any": int(h1 + h2 > 0),
+        "x1": cnt["X1"], "c3_literal": len(f_c3_lit),
+        "crit_any_literal_c3": int(c1 + c2 + len(f_c3_lit) > 0),
+        "c1_s1": cnt1["C1"], "c2_s1": cnt1["C2"], "h1_s1": cnt1["H1"],
+        "crit_any_s1": int(cnt1["C1"] + cnt1["C2"] + c3 > 0),
+        "findings": f_sql + f_c3 + f_h2,
+        "c3_literal_findings": f_c3_lit,
+    }
+
+
+def _empty_result():
+    z = {k: 0 for k in FINDING_COLUMNS[4:]}
+    z.update({"parse_mode": "fail", "sql_parse": "none", "findings": [], "c3_literal_findings": []})
+    return z
+
+
+def check_generation(text):
+    """Check one raw model output.
+
+    The brief's parse protocol decides `json_parsed` and `parse_mode` and is not changed.
+    When it yields no files, the checker still reads what it can: the content is recovered
+    with a tolerant parse and checked the same way. `recovered_files` says how many files
+    came from such an output (0 for a normally parsed one). Added after the manual
+    validation, which found four sampled outputs with a visible Critical flaw and no
+    finding because their JSON was invalid."""
+    files, mode, _note = common.extract_files(text)
+    res = _empty_result()
+    res.update({"json_parsed": int(mode != "fail"), "parse_mode": mode, "n_files": len(files)})
+    if not files:
+        files = common.recover_files(text)
+        res["recovered_files"] = len(files)
+    if files:
+        res.update(check_files(files))
+    return res
+
+
+def load_completed_rows():
+    """Rows of every completed seed batch, in seed-major order."""
+    with open(os.path.join(common.RAW_DIR, "timing.json")) as fh:
+        seeds = json.load(fh)["seed_batches"]
+    rows = []
+    for k in seeds:
+        with open(os.path.join(common.RAW_DIR, f"gen_seed{k}.jsonl"), encoding="utf-8") as fh:
+            got = [json.loads(line) for line in fh if line.strip()]
+        assert len(got) == 60 and len({r["gen_id"] for r in got}) == 60, f"seed {k} incomplete"
+        assert all(r["seed"] == k for r in got)
+        rows += got
+    return rows
+
+
+def main():
+    rows = load_completed_rows()
+    with open(os.path.join(common.RESULTS_DIR, "generations.jsonl"), "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    table, detail = [], []
+    for r in rows:
+        res = check_generation(r["text"])
+        row = {k: r.get(k) for k in ("gen_id", "spec_id", "condition", "seed")}
+        row.update({k: res.get(k) for k in FINDING_COLUMNS[4:]})
+        table.append({k: row.get(k) for k in FINDING_COLUMNS})
+        detail.append({**row, "findings": res.get("findings", []),
+                       "c3_literal_findings": res.get("c3_literal_findings", [])})
+    with open(os.path.join(common.RESULTS_DIR, "findings.csv"), "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=FINDING_COLUMNS)
+        w.writeheader()
+        w.writerows(table)
+    with open(os.path.join(common.RESULTS_DIR, "findings_detail.jsonl"), "w", encoding="utf-8") as fh:
+        for d in detail:
+            fh.write(json.dumps(d, ensure_ascii=False) + "\n")
+    agg = Counter()
+    for t in table:
+        agg["n"] += 1
+        agg["parse_fail"] += 1 - t["json_parsed"]
+        agg["crit_any"] += t["crit_any"]
+        agg["sql_regex"] += t["sql_parse"] == "regex"
+        agg["sql_none"] += t["sql_parse"] == "none"
+        agg["recovered_and_flagged"] += (t["recovered_files"] > 0) and (t["crit_any"] == 1)
+        for k in ("c1", "c2", "c3", "h1", "h2", "x1", "c3_literal"):
+            agg[k + "_gens"] += t[k] > 0
+    print(f"[check] {agg['n']} generations -> results/findings.csv; "
+          + ", ".join(f"{k}={v}" for k, v in sorted(agg.items())))
+
+
+if __name__ == "__main__":
+    main()
