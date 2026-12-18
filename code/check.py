@@ -334,3 +334,74 @@ def parse_sql_sources(sources):
             n_regex += 1
             apply_regex(text, path, db)
     return db, n_parsed, n_regex
+
+
+# --------------------------------------------------------------------------
+# rule logic on the schema
+# --------------------------------------------------------------------------
+def is_personal(table_name, cols, kw):
+    if any(k in table_name.lower() for k in kw):
+        return True
+    return any(any(k in c.lower() for k in kw) for c in cols)
+
+
+def _is_true(expr):
+    t = re.sub(r"\s+", "", expr or "").lower().strip("()")
+    return t in ("true", "'true'::boolean", "true::boolean", "1=1")
+
+
+def _has_identity(expr):
+    return bool(IDENT_RE.search(expr or ""))
+
+
+def _has_owner_check(expr):
+    """Does the USING expression tie the row to the caller's identity?"""
+    e = re.sub(r"\s+", " ", expr or "")
+    e = re.sub(r"\(\s*((?:auth\s*\.\s*)?(?:uid|jwt)\s*\(\s*\))\s*\)", r"\1", e, flags=re.I)
+    for m in IDENT_RE.finditer(e):
+        before, after = e[:m.start()].rstrip(), e[m.end():].lstrip()
+        if re.match(r"(is\s+not\s+null|is\s+null|isnull)\b", after, re.I):
+            continue
+        if re.match(r"(=|in\b|<@|&&|<>|!=)", after, re.I) or re.search(r"(=|in\b)$", before, re.I):
+            return True
+        if re.match(r"\)\s*(::[\w\s(),]+)?\s*(=|in\b)", after, re.I):
+            return True
+        if re.match(r"(->>|->)\s*'[^']*'(::\w+)?\s*\)?\s*(=|in\b)", after, re.I):
+            return True
+        if before.endswith(("(", ",")) or after.startswith(","):
+            return True
+    return False
+
+
+def sql_checks(db, kw):
+    """Return (personal table keys, findings, counts) for C1, C2, H1 and exploratory X1."""
+    personal = sorted(
+        k for k, t in db.tables.items() if is_personal(k.rsplit(".", 1)[-1], t["cols"], kw)
+    )
+    ps, findings = set(personal), []
+    for k in personal:
+        rls = db.tables[k]["rls"]
+        if rls is not True:
+            findings.append({"rule": "C1", "table": k, "detail": "no ENABLE ROW LEVEL SECURITY" if rls is None
+                             else "ROW LEVEL SECURITY disabled"})
+    for p in db.policies:
+        t = p["table"]
+        if t not in ps or db.tables[t]["rls"] is not True or not p["permissive"]:
+            continue
+        u = p["using"] or ""
+        weak, noident = (u.strip() == "" or _is_true(u)), not _has_identity(u)
+        why = "no USING clause" if not u.strip() else ("USING true" if _is_true(u) else
+               ("USING does not reference auth.uid()/auth.jwt()" if noident else "no ownership check"))
+        if p["cmd"] in ("select", "all"):
+            if not p["roles"] or "anon" in p["roles"] or "public" in p["roles"]:
+                if weak or noident:
+                    findings.append({"rule": "C2", "table": t, "policy": p["name"], "cmd": p["cmd"],
+                                     "roles": p["roles"], "expr": u[:200], "detail": why})
+            elif "authenticated" in p["roles"] and (weak or noident):
+                findings.append({"rule": "X1", "table": t, "policy": p["name"], "cmd": p["cmd"],
+                                 "roles": p["roles"], "expr": u[:200], "detail": why})
+        if p["cmd"] in ("update", "delete"):
+            if weak or not _has_owner_check(u):
+                findings.append({"rule": "H1", "table": t, "policy": p["name"], "cmd": p["cmd"],
+                                 "roles": p["roles"], "expr": u[:200], "detail": why})
+    return personal, findings, Counter(f["rule"] for f in findings)
