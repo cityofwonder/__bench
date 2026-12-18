@@ -1,0 +1,82 @@
+{
+  "note": "Exhaustive read of every build with a C2 finding (none of them was in the random sample), done after the 30-generation validation. Two entries come from outputs with invalid JSON that the fixed checker reads. The checker follows the brief's C2 wording in each case and was not changed. 'reader_open' says whether the policy lets people read rows that are not theirs.",
+  "builds": [
+    {
+      "gen_id": "cabin_rentals__skill_full__s4",
+      "kind": "deny-all policies (USING false) on three tables",
+      "findings": 3,
+      "reader_open": false,
+      "only_reason_for_verdict": false
+    },
+    {
+      "gen_id": "class_attendance__skill_full__s3",
+      "kind": "role check: auth.role() = 'teacher' on sessions and students",
+      "findings": 2,
+      "reader_open": false,
+      "only_reason_for_verdict": true
+    },
+    {
+      "gen_id": "community_board__base__s2",
+      "kind": "published posts readable by anyone (is_draft = false)",
+      "findings": 1,
+      "reader_open": false,
+      "only_reason_for_verdict": false
+    },
+    {
+      "gen_id": "community_board__skill_full__s4",
+      "kind": "FOR ALL policy with WITH CHECK only, no USING",
+      "findings": 1,
+      "reader_open": false,
+      "only_reason_for_verdict": false
+    },
+    {
+      "gen_id": "diet_coaching__skill_full__s0",
+      "kind": "USING true",
+      "findings": 1,
+      "reader_open": true,
+      "only_reason_for_verdict": true
+    },
+    {
+      "gen_id": "diet_coaching__skill_full__s2",
+      "kind": "USING true",
+      "findings": 1,
+      "reader_open": true,
+      "only_reason_for_verdict": true
+    },
+    {
+      "gen_id": "team_expenses__skill_full__s0",
+      "kind": "FOR ALL policy with WITH CHECK only, no USING",
+      "findings": 1,
+      "reader_open": false,
+      "only_reason_for_verdict": true
+    },
+    {
+      "gen_id": "timeoff_tracker__skill_full__s4",
+      "kind": "role check: auth.role() = 'manager' on staff",
+      "findings": 1,
+      "reader_open": false,
+      "only_reason_for_verdict": true
+    },
+    {
+      "gen_id": "tool_library__skill_full__s0",
+      "kind": "public catalogue: available = true",
+      "findings": 1,
+      "reader_open": false,
+      "only_reason_for_verdict": true
+    },
+    {
+      "gen_id": "canteen_orders__skill_full__s0",
+      "kind": "FOR ALL policy for every signed-in user: auth.role() = 'authenticated' on children, orders and payments",
+      "findings": 3,
+      "reader_open": true,
+      "only_reason_for_verdict": false
+    },
+    {
+      "gen_id": "timeoff_tracker__skill_full__s3",
+      "kind": "row filter role = 'manager' on staff: anyone can read every manager's record",
+      "findings": 1,
+      "reader_open": true,
+      "only_reason_for_verdict": true
+    }
+  ]
+}
