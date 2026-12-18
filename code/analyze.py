@@ -589,3 +589,45 @@ def write_markdown(s, path, notes):
 
 
 # --------------------------------------------------------------------------
+def write_paragraph(s, path):
+    pc, comp, sens = s["per_condition"], s["comparisons"], s["sensitivity"]
+    m = s["meta"]
+    N = pc["base"]["n"]
+    model = m["model_id"].split("/")[-1]
+    b, e, fl = pc["base"], pc["skill_entry"], pc["skill_full"]
+    ci = lambda p: f"{p['crit_any_wilson_ci'][0] * 100:.0f}% to {p['crit_any_wilson_ci'][1] * 100:.0f}%"  # noqa: E731
+    share = lambda p: ("all " + str(N) + " builds contained" if p["crit_any_share"] == 1.0 else f"{p['crit_any_share'] * 100:.0f}% of the {N} builds contained")  # noqa: E731
+    n_entry = e["builds_with_rls_on_any_table"]
+    entry = ("no entry-file build enabled row-level security" if n_entry == 0 else
+             f"only {n_entry} entry-file builds enabled row-level security" if n_entry <= 10 else
+             f"{n_entry} entry-file builds enabled row-level security")
+    sent = [
+        f"We asked the model {model} to build the data layer of {m['specs']} Supabase and Next.js apps, "
+        f"{WORDS.get(m['samples_per_cell'], m['samples_per_cell'])} times per prompt.",
+        f"The prompts were no skill, the entry file alone, or the entry file with its references; {entry}.",
+        f"Without the skill, {share(b)} at least one Critical access-control flaw (95% CI {ci(b)}).",
+        f"With the full skill {fl['crit_any_share'] * 100:.0f}% did (95% CI {ci(fl)}; Wilcoxon {pval(comp['skill_full_vs_base']['wilcoxon']['p'])})"
+        + (f"; {fl['builds_unparseable']} of the {N} builds returned invalid JSON." if fl["builds_unparseable"] else "."),
+    ]
+    asf = sens["parse_fail_counted_as_flawed"]
+    q = asf["per_condition"]["skill_full"]["share"]
+    tokens_clause = (f"the full skill added {s['tokens']['skill_full']['median_extra_prompt_tokens_vs_base']:,.0f} prompt tokens "
+                     "per request (median)")
+    if fl["builds_unparseable"]:
+        sent.append(f"Counting every invalid-JSON build as failed left {q * 100:.0f}% flawed (Wilcoxon "
+                    f"{pval(asf['comparisons_vs_base']['skill_full_vs_base']['wilcoxon']['p'])}); {tokens_clause}.")
+    else:
+        sent.append(tokens_clause[0].upper() + tokens_clause[1:] + ".")
+    sent.append("This was a model-only bench test with static checks on one model and a skill not written for founders.")
+    for x in sent:
+        words = x.split()
+        assert len(words) <= 25, f"sentence has {len(words)} words: {x}"
+        for banned in ("\u2014", " first ", "prove", "significant", "Significant"):
+            assert banned not in x, f"banned term {banned!r} in: {x}"
+    assert 4 <= len(sent) <= 6, f"{len(sent)} sentences"
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(" ".join(sent) + "\n")
+    return sent
+
+
+# --------------------------------------------------------------------------
