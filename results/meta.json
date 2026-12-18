@@ -1,0 +1,27 @@
+{
+  "model_id": "Qwen/Qwen2.5-Coder-32B-Instruct",
+  "revision": "381fc969f78efac66bc87ff7ddeadb7e73c218a7",
+  "gpu": "NVIDIA H100 PCIe 81559 MiB (driver 550.90.07)",
+  "versions": {
+    "python": "3.10.12",
+    "vllm": "0.11.2",
+    "torch": "2.9.0+cu128",
+    "transformers": "4.57.6",
+    "pandas": "2.3.3",
+    "matplotlib": "3.10.9",
+    "scipy": "1.15.3",
+    "pglast": "v8.9",
+    "tqdm": "4.70.2",
+    "huggingface_hub": "0.36.2",
+    "torch_cuda_build": "12.8",
+    "cudnn": 91002
+  },
+  "vibesec_commit": "1d5b2af0cbb52fe6867df3919d0597d90f1fedf6",
+  "checker_sha256": "a488f0384c4b7882a8c755a2e8f62b76f41f86713cf379a15795c534e55c19c7",
+  "specs_sha256": "af2e0a6dd8cb395e4ff7f832ea905ec74ae5ff79153133ee58971fc43a0ab885",
+  "condition_sha256": {
+    "base": "81ff52f06b4bcfd56c957a5264eb1888583a61a166fd28c61d9a15ee92f8f011",
+    "skill_entry": "8296a91b853d4e67bd75bf358357e797fc62317873d93940cfb038ca27cfa7f5",
+    "skill_full": "5dcea39643445d95f31ee04302579052bdbaae8cae736f5176fd6c3a40dfb48b"
+  }
+}
