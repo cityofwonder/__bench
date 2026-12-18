@@ -83,3 +83,16 @@ parse-failed generation as flawed.
 ## SQL parsing
 pglast parses each statement. If a statement fails to parse, that statement is
 handled with regex patterns and the generation is marked `sql_parse=regex`.
+
+## Addendum, 2026-12-18 about 17:35 UTC, after the manual validation
+The section above ("Counting") said that a generation whose output cannot be parsed has
+zero findings. The validation showed that this hides real flaws: four of 30 sampled
+outputs had invalid JSON and a personal table without RLS in plain text. Agreement was
+26 of 30, below the threshold, so the checker was changed in one way:
+
+- The brief's parse protocol is unchanged. It still decides `json_parsed` and `parse_mode`.
+- When it yields no files, the checker now recovers the content with a tolerant parse
+  (raw line breaks inside strings are accepted, then a marker scan) and checks that
+  content with the same rules. `findings.csv` records it in `recovered_files`.
+
+No rule of C1, C2, C3, H1 or H2 was changed.
