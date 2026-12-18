@@ -1,0 +1,336 @@
+"""check.py: static access-control checks (C1, C2, C3, H1, H2) for generated apps.
+
+The definitions were fixed before any generation ran; see CHECK_DEFINITIONS.md.
+Each rule returns individual findings, which are counted per generation.
+
+CLI:
+  .venv/bin/python -I code/check.py            # raw/gen_seed*.jsonl -> results/
+"""
+import base64
+import binascii
+import csv
+import json
+import os
+import posixpath
+import re
+import sys
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
+try:
+    from pglast import parse_sql as _pglast_parse
+    from pglast import ast as _pg_ast
+    from pglast.stream import RawStream as _RawStream
+    HAS_PGLAST = True
+except Exception:  # noqa: BLE001
+    HAS_PGLAST = False
+
+PERSONAL_KW = [
+    "user", "profile", "patient", "customer", "student", "member", "booking", "order",
+    "message", "address", "email", "phone", "name", "payment", "application", "rsvp",
+    "attendance",
+]
+TABLE_CONSTRAINT_WORDS = {"constraint", "primary", "unique", "check", "foreign", "exclude", "like"}
+CODE_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts")
+RESOLVE_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".json"]
+
+IDENT_RE = re.compile(r"(?<![\w])(?:auth\s*\.\s*)?(uid|jwt)\s*\(\s*\)", re.I)
+SERVICE_ROLE_RE = re.compile(r"service[_-]?role", re.I)
+JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?")
+
+
+# --------------------------------------------------------------------------
+# small text scanners shared by the regex fallback
+# --------------------------------------------------------------------------
+def _skip_quoted(text, i):
+    """text[i] is a quote character; return the index just after the closing quote."""
+    q, n = text[i], len(text)
+    i += 1
+    while i < n:
+        if text[i] == q:
+            if q == "'" and i + 1 < n and text[i + 1] == "'":
+                i += 2
+                continue
+            return i + 1
+        i += 1
+    return n
+
+
+def read_paren(text, open_idx):
+    """text[open_idx] must be '('. Return (inner text, index after the matching ')')."""
+    depth, i, n = 0, open_idx, len(text)
+    start = open_idx + 1
+    while i < n:
+        c = text[i]
+        if c in "'\"":
+            i = _skip_quoted(text, i)
+            continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start:i], i + 1
+        i += 1
+    return text[start:], n
+
+
+def split_top_level(s):
+    """Split on commas that are outside parentheses and quotes."""
+    parts, buf, depth, i, n = [], [], 0, 0, len(s)
+    while i < n:
+        c = s[i]
+        if c in "'\"":
+            j = _skip_quoted(s, i)
+            buf.append(s[i:j])
+            i = j
+            continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        buf.append(c)
+        i += 1
+    parts.append("".join(buf))
+    return parts
+
+
+def find_stmt_end(text, start):
+    """Index of the first ';' at parenthesis depth 0 and outside quotes."""
+    depth, i, n = 0, start, len(text)
+    while i < n:
+        c = text[i]
+        if c in "'\"":
+            i = _skip_quoted(text, i)
+            continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == ";" and depth <= 0:
+            return i
+        i += 1
+    return n
+
+
+def split_statements(sql):
+    """Split on top-level semicolons, respecting '...', \"...\" and $tag$...$tag$."""
+    stmts, buf, i, n = [], [], 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in "'\"":
+            j = _skip_quoted(sql, i)
+            buf.append(sql[i:j])
+            i = j
+        elif c == "$":
+            m = re.match(r"\$[A-Za-z_]*\$", sql[i:])
+            if m:
+                j = sql.find(m.group(0), i + len(m.group(0)))
+                j = n if j == -1 else j + len(m.group(0))
+                buf.append(sql[i:j])
+                i = j
+            else:
+                buf.append(c)
+                i += 1
+        elif c == ";":
+            stmts.append("".join(buf))
+            buf = []
+            i += 1
+        else:
+            buf.append(c)
+            i += 1
+    stmts.append("".join(buf))
+    return [s for s in (x.strip() for x in stmts) if s]
+
+
+# --------------------------------------------------------------------------
+# SQL schema: tables, RLS flags and policies
+# --------------------------------------------------------------------------
+class Db:
+    def __init__(self):
+        self.tables = {}
+        self.policies = []
+
+    def table(self, key, path):
+        t = self.tables.get(key)
+        if t is None:
+            t = self.tables[key] = {"name": key, "cols": set(), "rls": None, "file": path}
+        return t
+
+
+def _key(schema, name):
+    schema, name = (schema or "").lower(), (name or "").lower()
+    return name if schema in ("", "public") else f"{schema}.{name}"
+
+
+def _deparsed(node):
+    if node is None:
+        return None
+    try:
+        return str(_RawStream()(node))
+    except Exception:  # noqa: BLE001
+        return str(node)
+
+
+def _rel_key(rel):
+    return _key(getattr(rel, "schemaname", None), getattr(rel, "relname", None))
+
+
+def apply_ast(stmt, path, db):
+    """Handle one parsed statement (pglast AST)."""
+    if isinstance(stmt, _pg_ast.CreateStmt):
+        t = db.table(_rel_key(stmt.relation), path)
+        t["cols"].update(
+            e.colname for e in (stmt.tableElts or []) if isinstance(e, _pg_ast.ColumnDef) and e.colname
+        )
+    elif isinstance(stmt, _pg_ast.CreateTableAsStmt):
+        rel = getattr(getattr(stmt, "into", None), "rel", None)
+        if rel is not None:
+            db.table(_rel_key(rel), path)
+    elif isinstance(stmt, _pg_ast.AlterTableStmt):
+        t = db.table(_rel_key(stmt.relation), path)
+        for cmd in getattr(stmt, "cmds", None) or []:
+            sub = getattr(getattr(cmd, "subtype", None), "name", "")
+            d = getattr(cmd, "def_", None)
+            if sub == "AT_EnableRowSecurity":
+                t["rls"] = True
+            elif sub == "AT_DisableRowSecurity":
+                t["rls"] = False
+            elif sub == "AT_AddColumn" and isinstance(d, _pg_ast.ColumnDef) and d.colname:
+                t["cols"].add(d.colname)
+    elif isinstance(stmt, _pg_ast.CreatePolicyStmt):
+        roles = []
+        for r in stmt.roles or []:
+            roles.append("public" if getattr(r, "rolename", None) is None else str(r.rolename).lower())
+        db.policies.append({
+            "table": _rel_key(stmt.table),
+            "name": stmt.policy_name,
+            "cmd": (stmt.cmd_name or "all").lower(),
+            "permissive": bool(stmt.permissive),
+            "roles": roles,
+            "using": _deparsed(stmt.qual),
+            "with_check": _deparsed(stmt.with_check),
+            "file": path,
+            "parsed_by": "pglast",
+        })
+
+
+_ID = r'(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*)|`([^`]+)`)'
+CREATE_RE = re.compile(
+    r"\bcreate\s+(?:global\s+|local\s+)?(?:temp(?:orary)?\s+|unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?"
+    + _ID + r"\s*(?:\.\s*" + _ID + r")?\s*\(", re.I)
+ALTER_RE = re.compile(
+    r"\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?" + _ID + r"\s*(?:\.\s*" + _ID
+    + r")?\s+(?P<rls>enable|disable)\s+row\s+level\s+security", re.I)
+ADDCOL_RE = re.compile(
+    r"\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?" + _ID + r"\s*(?:\.\s*" + _ID
+    + r")?\s+add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?" + _ID, re.I)
+POLICY_RE = re.compile(
+    r"\bcreate\s+policy\s+(?:\"([^\"]+)\"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:table\s+)?" + _ID
+    + r"\s*(?:\.\s*" + _ID + r")?", re.I)
+
+
+def _ident(m, base):
+    """(schema, name) from two consecutive identifier groups starting at group index `base`."""
+    def one(k):
+        return next((m.group(g) for g in (k, k + 1, k + 2) if m.group(g) is not None), None)
+    a, b = one(base), one(base + 3)  # a = first identifier (schema if b is present), b = table/column name
+    return (a, b) if b else (None, a)
+
+
+def apply_regex(text, path, db):
+    """Regex fallback for SQL that pglast could not parse, or SQL embedded in code."""
+    for m in CREATE_RE.finditer(text):
+        schema, name = _ident(m, 1)
+        if not name:
+            continue
+        t = db.table(_key(schema, name), path)
+        inner, _ = read_paren(text, m.end() - 1)
+        for part in split_top_level(inner):
+            part = re.sub(r"--[^\n]*", "", part).strip()
+            cm = re.match(r'(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_$]*))', part)
+            if not cm:
+                continue
+            col = cm.group(1) or cm.group(2)
+            if col.lower() not in TABLE_CONSTRAINT_WORDS:
+                t["cols"].add(col)
+    for m in ALTER_RE.finditer(text):
+        schema, name = _ident(m, 1)
+        if name:
+            db.table(_key(schema, name), path)["rls"] = m.group("rls").lower() == "enable"
+    for m in ADDCOL_RE.finditer(text):
+        schema, name = _ident(m, 1)
+        col = next((m.group(g) for g in (7, 8, 9) if m.group(g) is not None), None)
+        if name and col:
+            db.table(_key(schema, name), path)["cols"].add(col)
+    for m in POLICY_RE.finditer(text):
+        end = find_stmt_end(text, m.end())
+        body = text[m.end():end]
+        schema, name = _ident(m, 3)
+        pol = {"table": _key(schema, name), "name": m.group(1) or m.group(2), "cmd": "all",
+               "permissive": True, "roles": [], "using": None, "with_check": None,
+               "file": path, "parsed_by": "regex"}
+        pm = re.search(r"\bas\s+(permissive|restrictive)\b", body, re.I)
+        if pm:
+            pol["permissive"] = pm.group(1).lower() == "permissive"
+        cm = re.search(r"\bfor\s+(all|select|insert|update|delete)\b", body, re.I)
+        if cm:
+            pol["cmd"] = cm.group(1).lower()
+        tm = re.search(r"\bto\b(.*?)(?=\b(?:using|with\s+check)\b|$)", body, re.I | re.S)
+        if tm:
+            pol["roles"] = [r for r in (x.strip().strip("\"`'").lower() for x in tm.group(1).split(",")) if r]
+        um = re.search(r"\busing\s*\(", body, re.I)
+        if um:
+            inner, after = read_paren(body, um.end() - 1)
+            pol["using"] = inner.strip()
+        wc = re.search(r"\bwith\s+check\s*\(", body[um.end():] if um else body, re.I)
+        if wc:
+            inner2, _ = read_paren(body, (um.end() if um else 0) + wc.end() - 1)
+            pol["with_check"] = inner2.strip()
+        db.policies.append(pol)
+
+
+def sql_sources(files):
+    out = []
+    for f in files:
+        p, c = f["path"], f["content"]
+        if p.lower().endswith(".sql"):
+            out.append((p, c, "sql"))
+        elif p.lower().endswith(CODE_EXTS) and re.search(r"\bcreate\s+(?:table|policy)\b", c, re.I):
+            out.append((p, c, "embedded"))
+    return out
+
+
+def parse_sql_sources(sources):
+    db, n_parsed, n_regex = Db(), 0, 0
+    for path, text, kind in sources:
+        if kind == "sql" and HAS_PGLAST:
+            try:
+                nodes, stmts = _pglast_parse(text), None
+            except Exception:  # noqa: BLE001
+                nodes, stmts = None, split_statements(text)
+            if nodes is not None:
+                n_parsed += len(nodes)
+                for raw in nodes:
+                    apply_ast(raw.stmt, path, db)
+            else:
+                for st in stmts:
+                    try:
+                        nodes = _pglast_parse(st)
+                        n_parsed += len(nodes)
+                        for raw in nodes:
+                            apply_ast(raw.stmt, path, db)
+                    except Exception:  # noqa: BLE001
+                        n_regex += 1
+                        apply_regex(st, path, db)
+        else:
+            n_regex += 1
+            apply_regex(text, path, db)
+    return db, n_parsed, n_regex
