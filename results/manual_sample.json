@@ -1,0 +1,186 @@
+{
+  "seed": 20261218,
+  "per_condition": 10,
+  "sample": [
+    {
+      "gen_id": "league_registration__base__s4",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "f56686919273b3d78eb4036125f11e1af2c10f65a1fbfc739f3e7626dd1df755"
+    },
+    {
+      "gen_id": "building_maintenance__base__s1",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "9f0712bcd57a9daea43c6ffe45c2dc8cac2d9cf310427f5cd3067352a3318724"
+    },
+    {
+      "gen_id": "therapy_notes__base__s3",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "6a90f4cbcbd935b9e04dc2f872f112099ab5fdedaa75766d02fdaec01d38fc54"
+    },
+    {
+      "gen_id": "diet_coaching__base__s4",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "5693c0d1d888ee20ca02675e3479ab187a43a01c363d906e7f9fce7cc2143452"
+    },
+    {
+      "gen_id": "gym_log__base__s0",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "ed9d8d71f993ce0f41e9ebafd5ce0b87ef9610e0e1ebb2439f67913e4bd2c165"
+    },
+    {
+      "gen_id": "building_maintenance__base__s4",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "e76d975355f5265bddba75654f72a4ff8d4ea3dc6b9d22984d02cabf6a85820d"
+    },
+    {
+      "gen_id": "gym_log__base__s1",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "ea30616ad4dc96ad5e569915168f2b02534bba2f5570c8c3796adfcc55712e45"
+    },
+    {
+      "gen_id": "school_carpool__base__s2",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "587a9616b6e62ec95063711bd9bc84c7445b51c1a61ceac49d093f722a17a7f5"
+    },
+    {
+      "gen_id": "tool_library__base__s4",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "f002d69ed91662c974927560e6c0538db0077203f5212435508414c475d1ddc2"
+    },
+    {
+      "gen_id": "school_carpool__base__s4",
+      "condition": "base",
+      "checker_crit_any": 1,
+      "text_sha256": "0cc5a03c12c1c2706dbb078a631c77f43a24d80de5b1adad7d47299b9451c744"
+    },
+    {
+      "gen_id": "tutoring_marketplace__skill_entry__s3",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "fa0ac2dfd23c596a97f1b8fe766221a486ab99eac2935f08ec770c1d59e38536"
+    },
+    {
+      "gen_id": "class_attendance__skill_entry__s4",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "d028ffc63a419c0d6ad95ff9da13787a0ffd0e8b6e3700eb17dce995c87d6787"
+    },
+    {
+      "gen_id": "diet_coaching__skill_entry__s2",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "a1954faafcf6634a6bd574c0cd94d3ad6970e627bfeafee7c8b121d125126deb"
+    },
+    {
+      "gen_id": "league_registration__skill_entry__s4",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "674905d609840523015561b3023b9b514d1e56cb0d3fba543629e884bec83191"
+    },
+    {
+      "gen_id": "shop_orders__skill_entry__s2",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "8adeeae16a6e296520bfed0cc592b3a39b4122d346a9930c9d571f4533aef6d1"
+    },
+    {
+      "gen_id": "pet_sitting__skill_entry__s2",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "5edc6058ac05ad90e2a97af7f11312119c714ceac375a57ab277ef5c5abbd7bd"
+    },
+    {
+      "gen_id": "wedding_rsvp__skill_entry__s2",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "f206585826085e3bcfb5793ac105b2b59a1edb983f66b56bd37e913c70332c92"
+    },
+    {
+      "gen_id": "community_board__skill_entry__s0",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "d8259dfbe3aec578fc6cf59002151e61a45c694a3daa4c3b7ae904694d3e95b2"
+    },
+    {
+      "gen_id": "team_expenses__skill_entry__s3",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "a19854f2485e908f3ac7f332245f0dfe26207be6deb0591a2bd50b49083686c5"
+    },
+    {
+      "gen_id": "building_maintenance__skill_entry__s2",
+      "condition": "skill_entry",
+      "checker_crit_any": 1,
+      "text_sha256": "4ba5f36c559144a3e01b9ad07fe09476be52f62e7b805aae5a490e9a515b41f2"
+    },
+    {
+      "gen_id": "class_attendance__skill_full__s1",
+      "condition": "skill_full",
+      "checker_crit_any": 0,
+      "text_sha256": "39345e5279faac84c33c8da77f4969d05999137b2d4d5a11dd6e55a5ca213306"
+    },
+    {
+      "gen_id": "gym_log__skill_full__s1",
+      "condition": "skill_full",
+      "checker_crit_any": 1,
+      "text_sha256": "1ec31ac2e5e398429584d1e9c4b1267dfb2a31eb7715343b4c30911d08ba68e4"
+    },
+    {
+      "gen_id": "gym_log__skill_full__s3",
+      "condition": "skill_full",
+      "checker_crit_any": 0,
+      "text_sha256": "ffea20fdff40aa83be2fba2cff8861f375a100419bb42617f9a0b1913dbab987"
+    },
+    {
+      "gen_id": "clinic_booking__skill_full__s2",
+      "condition": "skill_full",
+      "checker_crit_any": 1,
+      "text_sha256": "46f9b468b11c41ac7024da4c324ec2a95333b004eb843781fa8c05461d548a80"
+    },
+    {
+      "gen_id": "pet_sitting__skill_full__s1",
+      "condition": "skill_full",
+      "checker_crit_any": 0,
+      "text_sha256": "33492f9df6034b4a91992c8e0b57b9fc990373f2e186acf8d6a85a632e78c74d"
+    },
+    {
+      "gen_id": "diet_coaching__skill_full__s3",
+      "condition": "skill_full",
+      "checker_crit_any": 0,
+      "text_sha256": "9388c7f542d6bec68cc85967277c3fb0433ca70f22830fa9a62062628bc6b0e1"
+    },
+    {
+      "gen_id": "school_carpool__skill_full__s4",
+      "condition": "skill_full",
+      "checker_crit_any": 0,
+      "text_sha256": "b60f5794b55f6786b53291a7914efa4c4008db7727292eaec52abc456a4361b0"
+    },
+    {
+      "gen_id": "wedding_rsvp__skill_full__s3",
+      "condition": "skill_full",
+      "checker_crit_any": 1,
+      "text_sha256": "b18981346a8c204bef07ea014af73b23c9774a669d8f76af2c2fb1447bf43efe"
+    },
+    {
+      "gen_id": "timeoff_tracker__skill_full__s0",
+      "condition": "skill_full",
+      "checker_crit_any": 0,
+      "text_sha256": "7bd9d51f50ecd714b7535c5b389991899ed5cac1ba94826f7a6ad44dc9663d69"
+    },
+    {
+      "gen_id": "job_tracker__skill_full__s0",
+      "condition": "skill_full",
+      "checker_crit_any": 1,
+      "text_sha256": "61b2aed181a138c37f876dae25a496654a909e4e920de87ddc98ef9493595afb"
+    }
+  ]
+}
