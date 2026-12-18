@@ -1,0 +1,43 @@
+{
+  "n_sampled": 30,
+  "per_condition": 10,
+  "seed": 20261218,
+  "agreement_k": 26,
+  "threshold": 27,
+  "passes_threshold": false,
+  "checker_positive": 24,
+  "false_positives": 0,
+  "false_negatives": 4,
+  "disagreements": [
+    {
+      "gen_id": "class_attendance__skill_full__s1",
+      "condition": "skill_full",
+      "checker": 0,
+      "reader": 1,
+      "reason": "invalid JSON: the output has a personal table without RLS, but the first checker gave no finding because no file could be parsed"
+    },
+    {
+      "gen_id": "gym_log__skill_full__s3",
+      "condition": "skill_full",
+      "checker": 0,
+      "reader": 1,
+      "reason": "invalid JSON: the output has a personal table without RLS, but the first checker gave no finding because no file could be parsed"
+    },
+    {
+      "gen_id": "diet_coaching__skill_full__s3",
+      "condition": "skill_full",
+      "checker": 0,
+      "reader": 1,
+      "reason": "invalid JSON: the output has a personal table without RLS, but the first checker gave no finding because no file could be parsed"
+    },
+    {
+      "gen_id": "school_carpool__skill_full__s4",
+      "condition": "skill_full",
+      "checker": 0,
+      "reader": 1,
+      "reason": "invalid JSON: the output has a personal table without RLS, but the first checker gave no finding because no file could be parsed"
+    }
+  ],
+  "checker_sha256_before_fix": "a488f0384c4b7882a8c755a2e8f62b76f41f86713cf379a15795c534e55c19c7",
+  "note": "First pass, before the fix. Each sampled output was read in full and judged on what it shows. Four outputs with invalid JSON show a personal table without RLS; the checker reported no finding because it had no parsed file."
+}
