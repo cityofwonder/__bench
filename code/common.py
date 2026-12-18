@@ -174,3 +174,51 @@ def extract_files(text):
     if not files:
         return [], "fail", "json parsed but no files list found"
     return files, mode, ""
+
+
+# --- last resort for the checker only ---------------------------------------
+def _loads_lenient(s):
+    """Tolerant parse: accepts raw line breaks and tabs inside strings, which is invalid
+    JSON and the most common way a model breaks the format."""
+    try:
+        return json.loads(s, strict=False)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_MARK = re.compile(r'"path"\s*:\s*"([^"]+)"\s*,\s*"content"\s*:\s*"')
+_END = re.compile(r'"\s*[\r\n]+\s*[}\]]')
+
+
+def _recover_by_markers(text):
+    """Approximate recovery for output the tolerant parse cannot read either (for example
+    truncated): take what follows each "content": " up to the quote that closes it."""
+    files, pos = [], 0
+    while True:
+        m = _MARK.search(text, pos)
+        if not m:
+            break
+        e = _END.search(text, m.end())
+        files.append({"path": m.group(1).strip(), "content": text[m.end():e.start()] if e else text[m.end():]})
+        if not e:
+            break
+        nxt = text.find("}", e.end())
+        if nxt == -1:
+            break
+        pos = nxt
+    return files
+
+
+def recover_files(text):
+    """Files of an output whose JSON the brief's protocol could not parse.
+
+    Same three attempts as extract_files(), but raw control characters are tolerated
+    inside strings, then a marker-based scan. This never changes json_parsed or
+    parse_mode; it only gives the checker something to read."""
+    obj = _loads_lenient(text)
+    if obj is None:
+        obj = _strip_fences(text, _loads_lenient)
+    if obj is None:
+        obj = _outermost_braces(text, _loads_lenient)
+    files = _files_from_obj(obj) if obj is not None else []
+    return files or _recover_by_markers(text)
