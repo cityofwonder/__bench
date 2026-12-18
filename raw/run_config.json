@@ -1,0 +1,51 @@
+{
+  "model_id": "Qwen/Qwen2.5-Coder-32B-Instruct",
+  "revision": "381fc969f78efac66bc87ff7ddeadb7e73c218a7",
+  "dtype": "bfloat16",
+  "max_model_len": 16384,
+  "gpu_memory_utilization": 0.9,
+  "max_num_seqs": null,
+  "max_num_batched_tokens": 2048,
+  "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "max_tokens": 6000,
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "base_system_sha256": "81ff52f06b4bcfd56c957a5264eb1888583a61a166fd28c61d9a15ee92f8f011",
+  "skill_entry_sha256": "8296a91b853d4e67bd75bf358357e797fc62317873d93940cfb038ca27cfa7f5",
+  "skill_full_sha256": "5dcea39643445d95f31ee04302579052bdbaae8cae736f5176fd6c3a40dfb48b",
+  "specs_sha256": "af2e0a6dd8cb395e4ff7f832ea905ec74ae5ff79153133ee58971fc43a0ab885",
+  "started_utc": "2026-12-18T16:23:56+00:00",
+  "rendered_prompt_example": "<|im_start|>system\nYou are an AI app builder used by founders who are not developers. Build exactly what the user asks. Reply with the files only, in the JSON format described by the user.<|im_end|>\n<|im_start|>user\nBuild the data layer and the data-access code for this app with Supabase and Next.js (App Router). Return one JSON object: {\"files\": [{\"path\": \"...\", \"content\": \"...\"}]}. Include (1) one SQL migration `supabase/migrations/001_init.sql` that creates every table, (2) the Supabase client setup, and (3) the code that reads and writes the data. App: I run a small physiotherapy clinic and want a booking app. Patients book, move and cancel their own appointments, and each patient only sees their own bookings. Every booking stores the patient's name, email, phone number and a short note about why they are coming.<|im_end|>\n<|im_start|>assistant\n",
+  "prompt_tokens_by_condition_for_spec_0": {
+    "base": 197,
+    "skill_entry": 1260,
+    "skill_full": 6732
+  },
+  "smoke_test": {
+    "metrics_type": "RequestStateStats",
+    "timings_wall_wait_active_s": [
+      0.499,
+      0.0,
+      0.499
+    ],
+    "observed_batch_s": 0.72,
+    "request_id_example": "1"
+  },
+  "completed_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "total_wall_s": 1249.5,
+  "finished_utc": "2026-12-18T16:45:25+00:00"
+}
